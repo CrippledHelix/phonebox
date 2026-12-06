@@ -135,6 +135,14 @@ test('big microphone uses resolved grid dimensions when its saved size is clippe
   await expect(widget).not.toHaveClass(/deck-mic-big-value-left/);
 });
 
+test('big microphone renders inside a Smart Stack', async ({ page }) => {
+  await show(page, 'stack', { widgets: [{ type: 'microphone', options: { layout: 'big' } }] });
+  const widget = page.locator('.stack-item.active .control-deck');
+  await expect(widget).toHaveClass(/deck-mic-big/);
+  await expect(widget.locator('.deck-mic-big-slider')).toBeVisible();
+  await expect(page.locator('.stack-item.active .empty')).toHaveCount(0);
+});
+
 test('big microphone falls back to classic when vertical range orientation is unavailable', async ({ page }) => {
   await page.addInitScript(() => {
     const supports = CSS.supports.bind(CSS);
