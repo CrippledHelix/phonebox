@@ -1,12 +1,12 @@
 const { test, expect } = require('@playwright/test');
 
-async function show(page, type, options = {}, { w = 12, h = 6, widgets = [] } = {}) {
+async function show(page, type, options = {}, { w = 12, h = 6, x = 0, y = 0, widgets = [] } = {}) {
   await page.goto('/panel/style.css');
-  await page.evaluate(({ type, options, w, h, widgets }) => {
+  await page.evaluate(({ type, options, w, h, x, y, widgets }) => {
     localStorage.clear();
     localStorage.setItem('pb-demo-config', JSON.stringify({ night: { enabled: false }, shortcuts: [],
-      pages: [{ id: 'controls', title: 'Controls', widgets: [{ id: 'control', type, x: 0, y: 0, w, h, options }, ...widgets] }] }));
-  }, { type, options, w, h, widgets });
+      pages: [{ id: 'controls', title: 'Controls', widgets: [{ id: 'control', type, x, y, w, h, options }, ...widgets] }] }));
+  }, { type, options, w, h, x, y, widgets });
   await page.goto('/panel/');
   await expect(page.locator('body')).not.toHaveClass(/night/);
 }
@@ -92,6 +92,7 @@ for (const layout of ['classic', 'big']) {
       expect(muteSurface.iconHeight).toBe(20);
       await page.screenshot({ path: '../../.temp_files/microphone-big.png' });
       await page.evaluate(() => { document.documentElement.dir = 'rtl'; });
+      expect(await slider.evaluate(el => getComputedStyle(el).direction)).toBe('rtl');
       const bounds = await widget.evaluate(el => {
         const outer = el.getBoundingClientRect();
         return [...el.querySelectorAll('.deck-mic-big-slider, .deck-mic-big-mute')].map(control => {
@@ -126,6 +127,28 @@ for (const layout of ['classic', 'big']) {
     expect(await widget.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
   });
 }
+
+test('big microphone uses resolved grid dimensions when its saved size is clipped', async ({ page }) => {
+  await show(page, 'microphone', { layout: 'big' }, { w: 8, h: 2, x: 10 });
+  const widget = page.locator('.control-deck');
+  await expect(widget).toHaveClass(/deck-mic-big-no-value/);
+  await expect(widget).not.toHaveClass(/deck-mic-big-value-left/);
+});
+
+test('big microphone falls back to classic when vertical range orientation is unavailable', async ({ page }) => {
+  await page.addInitScript(() => {
+    const supports = CSS.supports.bind(CSS);
+    Object.defineProperty(CSS, 'supports', {
+      configurable: true,
+      value: (property, value) => (property === 'appearance' || property === '-webkit-appearance')
+        && value === 'slider-vertical' ? false : supports(property, value),
+    });
+  });
+  await show(page, 'microphone', { layout: 'big' }, { w: 2, h: 3 });
+  const widget = page.locator('.control-deck');
+  await expect(widget).not.toHaveClass(/deck-mic-big/);
+  await expect(widget.locator('.deck-channel')).toHaveCount(1);
+});
 
 for (const { label, viewport, w, h, valuePosition } of [
   { label: 'minimum 2x2', viewport: { width: 780, height: 360 }, w: 2, h: 2, valuePosition: 'hidden' },

@@ -167,6 +167,19 @@ const WINDOWS_ONLY = {
   balance: () => tp('Balance is only on Windows for now'),
 };
 
+let verticalRangeSupported;
+function supportsVerticalRange() {
+  if (verticalRangeSupported !== undefined) return verticalRangeSupported;
+  // Writing-mode alone can be accepted while a native range input stays horizontal in older WebViews.
+  const range = document.createElement('input');
+  range.type = 'range';
+  verticalRangeSupported = !!window.CSS?.supports
+    && CSS.supports('writing-mode', 'vertical-lr')
+    && ('orient' in range || CSS.supports('appearance', 'slider-vertical')
+      || CSS.supports('-webkit-appearance', 'slider-vertical'));
+  return verticalRangeSupported;
+}
+
 function audioView(box, options, mode) {
   const bigMic = mode === 'mic' && options.layout === 'big';
   const root = h('div', `deck-list ${options.layout === 'vertical' ? 'deck-vertical' : ''}${bigMic ? ' deck-mic-big-list' : ''}`);
@@ -801,19 +814,22 @@ function equalizerView(box, options) {
 export function registerDeckWidget(type, title, mode = type) {
   W[type] = {
     needs: ['tick'],
-    create(box, { o, page, w }) {
+    create(box, { o, page, w, at }) {
       box.classList.add('control-deck');
       const heading = h('div', 'w-title', o.title || en(title));
       box.append(heading);
       const meterView = METER_TYPES.has(type) ? { box, page } : null;
       if (meterView) meterViews.add(meterView);
-      if (mode === 'mic' && o.layout === 'big') {
+      const bigMicRequested = mode === 'mic' && o.layout === 'big';
+      const bigMic = bigMicRequested && supportsVerticalRange();
+      const audioOptions = bigMicRequested && !bigMic ? { ...o, layout: 'classic' } : o;
+      if (bigMic) {
         box.classList.add('deck-mic-big');
-        if (w.w === 2 && w.h === 2) box.classList.add('deck-mic-big-no-value');
-        if ((w.w >= 5 && w.h === 2) || (w.w >= 7 && w.h >= 3)) box.classList.add('deck-mic-big-value-left');
+        if (at.w === 2 && at.h === 2) box.classList.add('deck-mic-big-no-value');
+        if ((at.w >= 5 && at.h === 2) || (at.w >= 7 && at.h >= 3)) box.classList.add('deck-mic-big-value-left');
       }
       let render = null, component = null, alive = true, loading = false;
-      if (['apps', 'app', 'mic', 'output', 'balance', 'meter'].includes(mode)) render = audioView(box, o, mode);
+      if (['apps', 'app', 'mic', 'output', 'balance', 'meter'].includes(mode)) render = audioView(box, audioOptions, mode);
       else if (mode === 'equalizer') render = equalizerView(box, o);
       else if(mode === 'external-mixer')render=mixerView(box,o);
       else if (mode === 'inputs' || mode === 'outputs') render = chooser(box, o, mode === 'inputs' ? 'input' : 'output');
